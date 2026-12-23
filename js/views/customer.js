@@ -7,7 +7,7 @@
   const S = App.store;
   const C = ["customer"];
   const G = ["guest", "customer"]; // browsing is open to guests (SAD: Guest role)
-  const page = (title, body, cls = "") => App.shells.customerShell(`<main class="page ${cls}" data-title="${esc(title)} · Flower Shop">${body}</main>`, location.hash.slice(1).split("?")[0] || "/");
+  const page = (title, body, cls = "") => App.shells.customerShell(`<main class="page ${cls}" data-title="${esc(title)} · Florist">${body}</main>`, location.hash.slice(1).split("?")[0] || "/");
   const back = (href, label = "Back") => `<a class="row bold" href="${href}" style="text-decoration:none;margin-bottom:12px;width:max-content">${icon("back", "sm")}${label}</a>`;
 
   // ---------- shared pieces ----------
@@ -46,10 +46,10 @@
     return page("Home", `
       <section class="hero">
         <div class="copy">
-          <span class="badge dark" style="align-self:flex-start">Same-day · ${shops.length} shops near you</span>
+          <span class="badge neutral" style="align-self:flex-start;background:#fff;border:0">${icon("truck", "xs")}Same-day · ${shops.length} shops near you</span>
           <h1 class="display">Fresh flowers from local shops</h1>
-          <p style="margin:0;font-weight:700;font-size:17px;max-width:46ch">Mix bouquets from different shops in one cart. One payment, one courier, one delivery.</p>
-          <form class="search" data-form="search" style="background:#fff">${icon("search", "sm")}<input name="q" placeholder="Roses, peonies, a shop name…" aria-label="Search flowers"><button class="btn sm lime" style="box-shadow:none">Find</button></form>
+          <p class="muted" style="margin:0;font-size:18px;max-width:46ch">Mix bouquets from different shops in one cart. One payment, one courier, one delivery.</p>
+          <form class="search" data-form="search" style="background:#fff">${icon("search", "sm")}<input name="q" placeholder="Roses, peonies, a shop name…" aria-label="Search flowers"><button class="btn">Find flowers</button></form>
           <div class="row small bold">${icon("pin", "sm")}Delivering to ${esc(addr)}</div>
         </div>
         <div class="pic">${art("peony")}</div>

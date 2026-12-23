@@ -1,152 +1,195 @@
 /* =========================================================
-   Sign in, registration and password recovery.
-   - Customer & Seller: sign in, register (seller in 3 steps),
-     forgot / reset password. Guests can browse without an account.
-   - Admin: sign in + 2FA. No public sign-up: the Super Admin
-     creates admin accounts inside the panel (SAD 2.1, 7).
+   Entry page, shared sign-in, account creation, password
+   recovery and admin 2FA (hi-fi "1 · Web · Entry & sign-in").
+   - One sign-in form for every role. The app looks up the
+     account's role and opens its space: customer → home,
+     seller → shop dashboard, admin → 2FA code → admin panel.
+   - Create account: one form with a "buy / sell" switch.
+     Selling adds the shop and verification steps.
+   - Admins can't sign up: the Super Admin creates them.
    Each email belongs to exactly one account with one role.
    ========================================================= */
 (() => {
   const { esc, icon, art, toast } = App.ui;
   const S = App.store;
   const AREA = (App.config && App.config.area) || "client";
+  const ADMIN_AREA = AREA === "admin";
 
   const DEMO = {
-    customer: { email: "anna@example.com", password: "Flowers123", label: "Customer", who: "Anna Petrova" },
-    florist: { email: "irina@bloom.example", password: "Flowers123", label: "Seller", who: "Irina Sokolova · Bloom Studio" },
-    superadmin: { email: "admin@flowershop.example", password: "Admin12345", label: "Super Admin", who: "Alexei Volkov" },
+    customer: { email: "anna@example.com", password: "Flowers123", label: "Customer", tone: "pink" },
+    florist: { email: "irina@bloom.example", password: "Flowers123", label: "Seller", tone: "lime" },
+    superadmin: { email: "admin@flowershop.example", password: "Admin12345", label: "Super Admin", tone: "dark" },
   };
-
   const nextHash = () => { const q = new URLSearchParams(location.hash.split("?")[1] || ""); const n = q.get("next"); return n && n.startsWith("/") && !n.startsWith("/login") ? "#" + n : null; };
 
-  const layout = (title, body, { kind = "peony", admin = false } = {}) => `
-    <div class="login ${admin ? "admin" : ""}" data-title="${esc(title)} · Flower Shop">
+  // Two-column layout: picture with a quote card on the left, form on the right.
+  const layout = (title, body, { kind = "peony", quote, by, backHref } = {}) => `
+    <div class="login" data-title="${esc(title)} · Florist">
       <div class="side-art">${art(kind)}
-        <div class="side-copy">${admin
-          ? `<span class="badge dark">Admin panel</span><div class="display" style="font-size:40px">Keep the marketplace safe.</div>`
-          : `<span class="badge dark">Same-day · local shops</span><div class="display" style="font-size:40px">Flowers from every shop near you, in one order.</div>`}</div>
+        <div class="side-copy"><div class="quote">${esc(quote || "“Mixed two shops in one order — one courier brought everything.”")}</div><div class="small muted">${esc(by || "Anna, customer in Moscow")}</div></div>
       </div>
       <main class="form">
-        <a class="logo" href="${admin ? "#/admin/login" : "#/"}"><i></i>flower.shop${admin ? ' <span class="badge dark">admin</span>' : ""}</a>
+        <div class="form-top">${App.logo(ADMIN_AREA ? "#/login" : "#/welcome", ADMIN_AREA ? "Admin" : "")}
+          <a class="row small muted" style="text-decoration:none;gap:6px" href="${backHref || (ADMIN_AREA ? "#/login" : "#/welcome")}">${icon("back", "xs")}Back</a></div>
         ${body}
       </main>
     </div>`;
 
+  const field = (name, label, { type = "text", ic, auto, ph = "", req = true, val = "", hint = "" } = {}) => `
+    <label class="field"><span>${label}</span>
+      <div class="with-icon">${ic ? icon(ic, "sm") : ""}<input class="input" type="${type}" name="${name}" ${auto ? `autocomplete="${auto}"` : ""} placeholder="${esc(ph)}" value="${esc(val)}" ${req ? "required" : ""} ${ic ? "" : 'style="padding-left:14px"'}></div>
+      ${hint ? `<small class="muted">${hint}</small>` : ""}</label>`;
   const pwField = (name, label, auto = "current-password", hint = "") => `
     <label class="field"><span>${label}</span>
-      <div class="pw"><input class="input" type="password" name="${name}" id="${name}" autocomplete="${auto}" required>
+      <div class="pw with-icon">${icon("lock", "sm")}<input class="input" type="password" name="${name}" id="${name}" autocomplete="${auto}" placeholder="${auto === "new-password" ? "At least 8 characters" : "••••••••"}" required>
       <button type="button" class="pw-eye" data-act="togglePw" data-for="${name}" aria-label="Show password">${icon("eye", "sm")}</button></div>
-      ${hint ? `<small class="muted" style="font-weight:600">${hint}</small>` : ""}</label>`;
+      ${hint ? `<small class="muted">${hint}</small>` : ""}</label>`;
   App.actions.togglePw = ({ for: f }) => { const el = document.getElementById(f); el.type = el.type === "password" ? "text" : "password"; };
+  const linkLine = (a, b, href) => `<div class="row small" style="justify-content:center;gap:6px"><span class="muted">${a}</span><a class="link" href="${href}">${b}</a></div>`;
 
   const demoBox = (roles) => `
-    <div class="card flat col demo-box" style="gap:8px;background:#fff">
+    <div class="card col demo-box" style="gap:10px;padding:16px">
       <div class="caps">Demo accounts · one per role</div>
-      ${roles.map((r) => `<div class="row"><span class="badge ${r === "customer" ? "pink" : r === "florist" ? "lime" : "dark"}">${DEMO[r].label}</span>
+      ${roles.map((r) => `<div class="row"><span class="badge ${DEMO[r].tone}">${DEMO[r].label}</span>
         <span class="grow small"><b>${DEMO[r].email}</b> · ${DEMO[r].password}${r === "superadmin" ? ` · 2FA ${S.DEMO_2FA}` : ""}</span>
         <button type="button" class="btn sm outline" data-act="fillDemo" data-r="${r}">Use</button></div>`).join("")}
     </div>`;
   App.actions.fillDemo = ({ r }) => {
-    const f = document.querySelector("form[data-form=signin], form[data-form=adminSignin]");
+    const f = document.querySelector("form[data-form=signin]");
     f.email.value = DEMO[r].email; f.password.value = DEMO[r].password; f.querySelector("button.btn.block").focus();
   };
 
   // =========================================================
-  // Customer & Seller
+  // Entry page (centred hero)
   // =========================================================
-  if (AREA !== "admin") {
-    App.route("/login", null, () => {
+  if (!ADMIN_AREA) {
+    App.route("/welcome", null, () => {
       if (S.me()) { location.replace(App.homeFor(S.me())); return ""; }
-      return layout("Sign in", `
-        <div><h1 class="display" style="font-size:clamp(30px,4vw,42px)">Welcome back</h1>
-        <p class="muted" style="margin:8px 0 0">Sign in as a customer or a seller. Your account opens the right app.</p></div>
-        <form data-form="signin" class="col" style="gap:14px">
-          <label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="email" required></label>
-          ${pwField("password", "Password")}
-          <div class="row between"><label class="row small bold"><input type="checkbox" name="remember" checked style="accent-color:var(--bloom);width:18px;height:18px">Keep me signed in</label><a class="link small" href="#/forgot">Forgot password?</a></div>
-          <button class="btn block">Sign in</button>
-        </form>
-        <div class="row small" style="justify-content:center;gap:6px"><span class="muted bold">New here?</span><a class="link" href="${location.hash.includes("next=") ? "#/register/customer?" + location.hash.split("?")[1] : "#/register"}">Create an account</a></div>
-        <a class="btn outline block" href="#/">Continue as guest</a>
-        ${AREA === "mobile" ? `<a class="link small" href="#/admin/login" style="text-align:center">Admin? Sign in to the admin panel</a>` : ""}
-        ${demoBox(["customer", "florist"])}`);
+      const shops = S.data.shops.filter((s) => s.status === "active").length;
+      return `
+      <div class="entry" data-title="Welcome · Florist">
+        ${art("peony")}
+        <header>${App.logo("#/welcome")}
+          <div class="row"><button class="btn outline sm guest-top" data-act="browseGuest" style="min-height:44px">Browse as guest</button>
+          <button class="btn outline sm" style="min-height:44px" data-act="lang">${icon("globe", "sm")}EN / RU</button></div></header>
+        <section class="hero-copy">
+          <span class="badge pink" style="align-self:center;background:#fff">${icon("flower", "xs")}Welcome to Florist market</span>
+          <h1 class="display" style="align-self:center">Flowers from local shops, in one order</h1>
+          <p class="muted" style="margin:0;font-size:clamp(15px,1.6vw,19px)">Sign in or create an account. We open the right space for you.</p>
+          <div class="row actions" style="justify-content:center;gap:14px;margin-top:6px">
+            <a class="btn lg" href="#/login">Sign in</a>
+            <a class="btn lg outline" href="#/register">Create account</a>
+          </div>
+          <button class="link show-m" data-act="browseGuest" style="text-decoration:underline;align-self:center;font-size:15px">Browse as guest</button>
+          <div class="perks"><span>${icon("store", "sm")}${shops}+ local shops</span><span>${icon("truck", "sm")}One courier for every shop</span><span>${icon("sparkle", "sm")}Custom bouquets</span></div>
+        </section>
+        <footer><a href="#/welcome">Terms</a><a href="#/welcome">Privacy</a><a href="#/welcome">Help</a><span>© 2026 Florist</span></footer>
+      </div>`;
     });
-    App.forms.signin = async ({ email, password }) => {
-      const next = nextHash(); // read before sign-in re-renders the page
-      const r = await S.login(email, password, AREA);
-      if (r.needs2FA) return App.go("#/admin/2fa");
-      toast(`Signed in as ${r.user.name}`);
-      App.go((r.user.role === "customer" && next) || App.homeFor(r.user));
-    };
+    App.actions.browseGuest = () => { sessionStorage.setItem("florist.browse", "1"); App.go("#/"); };
+    App.actions.lang = () => toast("Russian translation is coming soon", "globe");
+  }
 
-    // ---- choose account type ----
-    App.route("/register", null, () => layout("Create account", `
-      <div><h1 class="display" style="font-size:clamp(30px,4vw,42px)">Create your account</h1>
-      <p class="muted" style="margin:8px 0 0">One email, one account. Pick what you want to do.</p></div>
-      <a class="option role-pick" href="#/register/customer">
-        <span class="burst" style="background:var(--bloom-soft)">${icon("bag")}</span>
-        <span class="grow"><b class="h3">I want to buy flowers</b><br><span class="small muted">Order from several shops in one cart, track delivery, request custom bouquets.</span></span>${icon("next", "sm")}</a>
-      <a class="option role-pick" href="#/register/seller">
-        <span class="burst" style="background:var(--lime)">${icon("store")}</span>
-        <span class="grow"><b class="h3">I'm a florist and want to sell</b><br><span class="small muted">Open your shop today. It goes live right away; we check your documents afterwards.</span></span>${icon("next", "sm")}</a>
-      <div class="row small" style="justify-content:center;gap:6px"><span class="muted bold">Already have an account?</span><a class="link" href="#/login">Sign in</a></div>`, { kind: "sun" }));
-
-    // ---- customer ----
-    App.route("/register/customer", null, () => layout("Customer sign-up", `
-      <a class="row bold small" href="#/register" style="text-decoration:none">${icon("back", "sm")}Account type</a>
-      <div><span class="badge pink">Customer</span><h1 class="h1" style="margin-top:10px">Create a customer account</h1></div>
-      <form data-form="registerCustomer" class="col" style="gap:14px">
-        <label class="field"><span>Full name</span><input class="input" name="name" autocomplete="name" required></label>
-        <div class="row top collapse-m"><label class="field grow"><span>Email</span><input class="input" type="email" name="email" autocomplete="email" required></label>
-          <label class="field grow"><span>Phone</span><input class="input" type="tel" name="phone" autocomplete="tel" placeholder="+7 900 000-00-00"></label></div>
-        <label class="field"><span>Delivery address (optional)</span><input class="input" name="address" autocomplete="street-address" placeholder="Street, house, apartment"></label>
-        ${pwField("password", "Password", "new-password", "At least 8 characters with letters and numbers")}
-        ${pwField("password2", "Repeat password", "new-password")}
-        <label class="row small bold top"><input type="checkbox" name="terms" style="accent-color:var(--bloom);width:20px;height:20px;flex:none">I accept the terms of use and the privacy policy.</label>
-        <button class="btn block">Create account</button>
+  // =========================================================
+  // Shared sign-in (every role)
+  // =========================================================
+  App.route("/login", null, () => {
+    if (S.me()) { location.replace(App.homeFor(S.me())); return ""; }
+    const next = location.hash.includes("next=") ? "?" + location.hash.split("?")[1] : "";
+    return layout("Sign in", `
+      <div><h1 class="h1">Welcome back</h1>
+      <p class="muted" style="margin:8px 0 0;font-size:16px">${ADMIN_AREA ? "Admin panel. Staff accounts are created by the Super Admin; 2FA is required." : "One sign-in for customers, sellers and admins."}</p></div>
+      <form data-form="signin" class="col" style="gap:16px">
+        ${field("email", ADMIN_AREA ? "Work email" : "Email", { type: "email", ic: "mail", auto: "email", ph: "you@example.com" })}
+        ${pwField("password", "Password")}
+        <div class="row between"><label class="row small"><input type="checkbox" name="remember" checked style="width:18px;height:18px">Keep me signed in</label><a class="link small" href="#/forgot">Forgot password?</a></div>
+        <button class="btn block lg">Sign in</button>
       </form>
-      <div class="row small" style="justify-content:center;gap:6px"><span class="muted bold">Already have an account?</span><a class="link" href="#/login">Sign in</a></div>`, { kind: "tulip" }));
+      ${ADMIN_AREA ? "" : `${linkLine("New here?", "Create an account", "#/register" + next)}
+      <div class="or">or</div>
+      <button class="btn outline block" data-act="browseGuest">Continue as guest</button>`}
+      <div class="annot"><b>${icon("info", "sm")}After “Sign in”</b><span>We look up the account’s role and open its own space: Customer → home · Seller → shop dashboard · Admin → 2FA code, then the admin panel. 5 failed attempts lock the account for 15 minutes.</span></div>
+      ${demoBox(ADMIN_AREA ? ["superadmin"] : ["customer", "florist", "superadmin"])}`,
+      { kind: ADMIN_AREA ? "lily" : "roses", quote: ADMIN_AREA ? "Keep the marketplace safe and fair." : undefined, by: ADMIN_AREA ? "Admin panel · staff only" : undefined, backHref: ADMIN_AREA ? "#/login" : "#/welcome" });
+  });
+  App.forms.signin = async ({ email, password }) => {
+    const next = nextHash(); // read before sign-in re-renders the page
+    const r = await S.login(email, password, AREA);
+    if (r.needs2FA) return App.go("#/2fa");
+    sessionStorage.removeItem("florist.browse");
+    toast(`Signed in as ${r.user.name}`);
+    App.go((r.user.role === "customer" && next) || App.homeFor(r.user));
+  };
+  App.route("/admin/login", null, () => { location.replace("#/login"); return ""; });
+
+  // =========================================================
+  // Create account: buy / sell switch
+  // =========================================================
+  const accountSwitch = (sell) => `
+    <div class="seg" role="group" aria-label="Account type">
+      <a href="#/register" class="${sell ? "" : "on"}" aria-current="${sell ? "false" : "page"}">${icon("bag", "sm")}I want to buy flowers</a>
+      <a href="#/register/seller" class="${sell ? "on" : ""}" aria-current="${sell ? "page" : "false"}">${icon("store", "sm")}I want to sell flowers</a>
+    </div>`;
+
+  if (!ADMIN_AREA) {
+    const buyer = () => layout("Create account", `
+      <h1 class="h1">Create your account</h1>
+      ${accountSwitch(false)}
+      <form data-form="registerCustomer" class="col" style="gap:16px">
+        ${field("name", "Full name", { ic: "user", auto: "name", ph: "Anna Petrova" })}
+        <div class="row top collapse-m" style="gap:12px"><div class="grow">${field("email", "Email", { type: "email", ic: "mail", auto: "email", ph: "you@example.com" })}</div>
+          <div class="grow">${field("phone", "Phone", { type: "tel", ic: "phone", auto: "tel", ph: "+7 900 000-00-00", req: false })}</div></div>
+        ${field("address", "Delivery address (optional)", { ic: "pin", auto: "street-address", ph: "Street, house, apartment", req: false })}
+        ${pwField("password", "Password", "new-password", "Letters and numbers, at least 8 characters.")}
+        ${pwField("password2", "Repeat password", "new-password")}
+        <label class="row small top"><input type="checkbox" name="terms" style="width:20px;height:20px;flex:none">I accept the terms of use and the privacy policy.</label>
+        <button class="btn block lg">Create account</button>
+      </form>
+      ${linkLine("Already have an account?", "Sign in", "#/login")}`, { kind: "peony", quote: "“Same-day peonies from the shop around the corner.”", by: "Florist · flowers from local shops" });
+    App.route("/register", null, buyer);
+    App.route("/register/customer", null, buyer);
     App.forms.registerCustomer = async (f) => {
       const next = nextHash();
       const u = await S.register({ ...f, role: "customer", terms: !!f.terms });
+      sessionStorage.removeItem("florist.browse");
       toast(`Welcome, ${u.name.split(" ")[0]}!`);
       App.go(next || "#/");
     };
 
     // ---- seller: 3 steps ----
-    const STEPS = ["Account", "Shop", "Documents"];
+    const STEPS = ["Account", "Shop", "Verification"];
+    const QUOTES = ["“Open your shop in 5 minutes and start selling today.”", "“Customers see your shop the moment you finish.”", "“Documents are checked later — your shop is live right away.”"];
     App.route("/register/seller", null, () => {
-      const st = (App.view.reg ||= { step: 0, f: { openFrom: 9, openTo: 20 }, docs: [] });
+      const st = (App.view.reg ||= { step: 0, f: { openFrom: 9, openTo: 21 }, docs: [] });
       const f = st.f;
-      const v = (k) => esc(f[k] ?? "");
+      const v = (k) => f[k] ?? "";
+      const hours = (name, from, sel) => `<label class="field grow"><span>${name === "openFrom" ? "Opens at" : "Closes at"}</span><select class="select" name="${name}">${Array.from({ length: 24 }, (_, h) => h + from).map((h) => `<option value="${h}" ${+sel === h ? "selected" : ""}>${String(h).padStart(2, "0")}:00</option>`).join("")}</select></label>`;
       const bodies = [
-        `<label class="field"><span>Your full name</span><input class="input" name="name" value="${v("name")}" autocomplete="name" required></label>
-         <div class="row top collapse-m"><label class="field grow"><span>Email</span><input class="input" type="email" name="email" value="${v("email")}" autocomplete="email" required></label>
-           <label class="field grow"><span>Phone</span><input class="input" type="tel" name="phone" value="${v("phone")}" autocomplete="tel" required></label></div>
-         ${pwField("password", "Password", "new-password", "At least 8 characters with letters and numbers")}
+        `${field("name", "Your full name", { ic: "user", auto: "name", ph: "Irina Sokolova", val: v("name") })}
+         <div class="row top collapse-m" style="gap:12px"><div class="grow">${field("email", "Email", { type: "email", ic: "mail", auto: "email", ph: "shop@example.com", val: v("email") })}</div>
+           <div class="grow">${field("phone", "Phone", { type: "tel", ic: "phone", auto: "tel", ph: "+7 900 000-00-00", val: v("phone") })}</div></div>
+         ${pwField("password", "Password", "new-password", "Letters and numbers, at least 8 characters.")}
          ${pwField("password2", "Repeat password", "new-password")}`,
-        `<label class="field"><span>Shop name</span><input class="input" name="shopName" value="${v("shopName")}" required placeholder="Bloom Studio"></label>
-         <label class="field"><span>Shop address</span><input class="input" name="shopAddress" value="${v("shopAddress")}" required placeholder="Street, house"></label>
-         <div class="row top"><label class="field grow"><span>Opens at</span><select class="select" name="openFrom">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${+f.openFrom === h ? "selected" : ""}>${String(h).padStart(2, "0")}:00</option>`).join("")}</select></label>
-           <label class="field grow"><span>Closes at</span><select class="select" name="openTo">${Array.from({ length: 24 }, (_, h) => h + 1).map((h) => `<option value="${h}" ${+f.openTo === h ? "selected" : ""}>${String(h).padStart(2, "0")}:00</option>`).join("")}</select></label></div>
-         <label class="field"><span>About your shop (optional)</span><textarea class="textarea" name="about" placeholder="What makes your bouquets special?">${v("about")}</textarea></label>
-         <div class="notice violet">${icon("store", "sm")}<span>Each seller account has exactly one shop.</span></div>`,
-        `<div class="field"><span>Verification documents</span>
-           <label class="dropzone"><input type="file" name="docs" multiple accept=".pdf,image/*" data-change="regDocs">${icon("doc", "lg")}<b>Upload files</b><span class="small muted">Business registration, ID document, shop lease. PDF or photos.</span></label>
-           ${st.docs.length ? `<div class="col" style="gap:6px">${st.docs.map((d, i) => `<div class="row card flat" style="padding:10px">${icon("doc", "sm")}<span class="grow small bold">${esc(d)}</span><button type="button" class="icon-btn" style="width:36px;height:36px" data-act="regDocDel" data-i="${i}" aria-label="Remove ${esc(d)}">${icon("x", "xs")}</button></div>`).join("")}</div>` : ""}
-         </div>
-         <div class="notice lime">${icon("check", "sm")}<span>Your shop goes live right after sign-up, and you can publish products straight away. Admins review the documents later.</span></div>
-         <label class="row small bold top"><input type="checkbox" name="terms" ${f.terms ? "checked" : ""} style="accent-color:var(--bloom);width:20px;height:20px;flex:none">I accept the seller terms, the commission and the privacy policy.</label>`,
+        `${field("shopName", "Shop name", { ic: "store", ph: "Bloom Studio", val: v("shopName") })}
+         ${field("shopAddress", "Shop address", { ic: "pin", ph: "Street, house", val: v("shopAddress") })}
+         <div class="row top" style="gap:12px">${hours("openFrom", 0, f.openFrom)}${hours("openTo", 1, f.openTo)}</div>
+         <label class="field"><span>About your shop (optional)</span><textarea class="textarea" name="about" placeholder="What makes your bouquets special?">${esc(v("about"))}</textarea></label>
+         <span class="small muted">Each seller account has exactly one shop.</span>`,
+        `<label class="dropzone"><input type="file" name="docs" multiple accept=".pdf,image/*" data-change="regDocs"><span class="ring">${icon("upload")}</span><b>Drop files or browse</b><span class="small muted">Business registration, ID document, shop lease · PDF or photos</span></label>
+         ${st.docs.length ? `<div class="col" style="gap:8px">${st.docs.map((d, i) => `<div class="row card" style="padding:12px 14px"><span class="icon-tile rose" style="width:40px;height:40px;border-radius:10px">${icon("doc", "sm")}</span><span class="grow"><b class="small">${esc(d)}</b><br><span class="small muted">Uploaded</span></span><button type="button" class="icon-btn" style="width:34px;height:34px;border:0" data-act="regDocDel" data-i="${i}" aria-label="Remove ${esc(d)}">${icon("x", "xs")}</button></div>`).join("")}</div>` : ""}
+         <div class="notice lime">${icon("check", "sm")}<span>Your shop goes live right after sign-up. Admins review documents later.</span></div>
+         <label class="row small top"><input type="checkbox" name="terms" ${f.terms ? "checked" : ""} style="width:20px;height:20px;flex:none">I accept the seller terms, commission and privacy policy.</label>`,
       ];
+      const titles = ["Open your flower shop", "Tell us about your shop", "Verification"];
       return layout("Seller sign-up", `
-        <a class="row bold small" href="#/register" style="text-decoration:none">${icon("back", "sm")}Account type</a>
-        <div><span class="badge lime">Seller</span><h1 class="h1" style="margin-top:10px">Open your flower shop</h1></div>
+        <h1 class="h1">${titles[st.step]}</h1>
+        ${st.step === 0 ? accountSwitch(true) : ""}
         <ol class="stepper-bar" aria-label="Steps">${STEPS.map((x, i) => `<li class="${i < st.step ? "done" : i === st.step ? "now" : ""}"><span>${i < st.step ? icon("check", "xs") : i + 1}</span>${x}</li>`).join("")}</ol>
-        <form data-form="registerSeller" id="sellerForm" class="col" style="gap:14px">
+        <form data-form="registerSeller" id="sellerForm" class="col" style="gap:16px">
           ${bodies[st.step]}
-          <div class="row">${st.step ? `<button type="button" class="btn outline" data-act="regBack">Back</button>` : ""}<button class="btn grow">${st.step < 2 ? "Continue" : "Open my shop"}</button></div>
+          <div class="row" style="gap:12px">${st.step ? `<button type="button" class="btn outline lg" data-act="regBack">Back</button>` : ""}<button class="btn grow lg">${st.step < 2 ? "Continue" : "Open my shop"}</button></div>
         </form>
-        <div class="row small" style="justify-content:center;gap:6px"><span class="muted bold">Already selling with us?</span><a class="link" href="#/login">Sign in</a></div>`, { kind: "mix" });
+        ${linkLine("Already have an account?", "Sign in", "#/login")}`, { kind: "mix", quote: QUOTES[st.step], by: "Florist for florists" });
     });
     const keepSeller = () => {
       const el = document.getElementById("sellerForm"); if (!el) return;
@@ -174,85 +217,68 @@
       }
       const u = await S.register({ ...f, role: "florist", docs: st.docs, terms: !!f.terms });
       App.view.reg = null;
+      sessionStorage.removeItem("florist.browse");
       toast("Your shop is live!");
       App.go("#/florist");
       return u;
     };
+  } else {
+    App.route("/register", null, () => { location.replace("#/login"); return ""; });
   }
 
   // =========================================================
-  // Password recovery (shared; links differ for admin)
+  // Password recovery (shared)
   // =========================================================
-  const forgotView = (admin) => () => layout("Reset password", `
-    <a class="row bold small" href="${admin ? "#/admin/login" : "#/login"}" style="text-decoration:none">${icon("back", "sm")}Sign in</a>
-    <div><h1 class="h1">Forgot your password?</h1><p class="muted" style="margin:8px 0 0">Enter your email. If an account exists, we'll send a single-use link to set a new password.</p></div>
-    <form data-form="${admin ? "adminForgot" : "forgot"}" class="col" style="gap:14px">
-      <label class="field"><span>Email</span><input class="input" type="email" name="email" autocomplete="email" required></label>
-      <button class="btn block">Send reset link</button>
+  App.route("/forgot", null, () => layout("Reset password", `
+    <h1 class="h1">Forgot your password?</h1>
+    <p class="muted" style="margin:0;font-size:16px">Enter your email. If an account exists, we send a single-use link.</p>
+    <form data-form="forgot" class="col" style="gap:16px">
+      ${field("email", "Email", { type: "email", ic: "mail", auto: "email", ph: "you@example.com" })}
+      <button class="btn block lg">Send reset link</button>
     </form>
-    <div id="resetSent"></div>`, { kind: "lily", admin });
-  const forgotSubmit = (admin) => ({ email }) => {
+    <div id="resetSent"></div>
+    ${linkLine("Remembered it?", "Back to sign in", "#/login")}`, { kind: "tulip", quote: "“Forgot your password? It happens to the best of us.”", by: "We will send you a single-use link.", backHref: "#/login" }));
+  App.forms.forgot = ({ email }) => {
     const token = S.requestReset(email);
     document.getElementById("resetSent").innerHTML = `
-      <div class="notice lime">${icon("check", "sm")}<span>If an account exists for ${esc(email)}, a reset link is on its way. It works once and expires in 30 minutes.</span></div>
-      ${token ? `<div class="card flat col" style="border-style:dashed;margin-top:10px"><span class="caps">Demo inbox</span><span class="small">In the real app this link arrives by email.</span><a class="btn sm dark" href="${admin ? "#/admin/reset/" : "#/reset/"}${token}">Open reset link</a></div>` : ""}`;
+      <div class="notice lime">${icon("mail", "sm")}<span><b>Check your inbox.</b> If an account exists for ${esc(email)}, a link is on its way. It works once and expires in 30 minutes.</span></div>
+      ${token ? `<div class="card col demo-box" style="margin-top:10px;padding:16px"><span class="caps">Demo inbox</span><span class="small">In the real app this link arrives by email.</span><a class="btn sm" href="#/reset/${token}">Open reset link</a></div>` : ""}`;
   };
-  const resetView = (admin) => ({ params }) => layout("New password", S.resetValid(params.token) ? `
-    <div><h1 class="h1">Set a new password</h1><p class="muted" style="margin:8px 0 0">This link works once.</p></div>
-    <form data-form="${admin ? "adminReset" : "reset"}" class="col" style="gap:14px"><input type="hidden" name="token" value="${esc(params.token)}">
-      ${pwField("password", "New password", "new-password", "At least 8 characters with letters and numbers")}
+  App.route("/reset/:token", null, ({ params }) => layout("New password", S.resetValid(params.token) ? `
+    <h1 class="h1">Set a new password</h1><p class="muted" style="margin:0;font-size:16px">This link works once.</p>
+    <form data-form="reset" class="col" style="gap:16px"><input type="hidden" name="token" value="${esc(params.token)}">
+      ${pwField("password", "New password", "new-password", "Letters and numbers, at least 8 characters.")}
       ${pwField("password2", "Repeat new password", "new-password")}
-      <button class="btn block">Save password</button></form>` : `
-    <div><h1 class="h1">This link doesn't work</h1><p class="muted" style="margin:8px 0 0">It was already used or has expired.</p></div>
-    <a class="btn block" href="${admin ? "#/admin/forgot" : "#/forgot"}">Request a new link</a>`, { kind: "lily", admin });
-  const resetSubmit = (admin) => async ({ token, password, password2 }) => {
+      <button class="btn block lg">Save password</button></form>` : `
+    <h1 class="h1">This link doesn’t work</h1>
+    <div class="notice red">${icon("info", "sm")}<span>It was already used or has expired.</span></div>
+    <a class="btn block lg" href="#/forgot">Request a new link</a>`, { kind: "mix", quote: "“A fresh start — and fresh flowers.”", by: "Florist", backHref: "#/login" }));
+  App.forms.reset = async ({ token, password, password2 }) => {
     await S.resetPassword(token, password, password2);
     toast("Password changed. Sign in with the new one.");
-    App.go(admin ? "#/admin/login" : "#/login");
+    App.go("#/login");
   };
-  if (AREA !== "admin") {
-    App.route("/forgot", null, forgotView(false)); App.forms.forgot = forgotSubmit(false);
-    App.route("/reset/:token", null, resetView(false)); App.forms.reset = resetSubmit(false);
-  }
+  ["forgot", "reset/:token"].forEach((p) => App.route("/admin/" + p, null, ({ params }) => { location.replace(p === "forgot" ? "#/forgot" : "#/reset/" + params.token); return ""; }));
 
   // =========================================================
-  // Admin: sign in + 2FA
+  // Admin 2FA (after the shared sign-in)
   // =========================================================
-  if (AREA !== "client") {
-    App.route("/admin/login", null, () => {
-      if (S.me() && S.isAdmin()) { location.replace("#/admin"); return ""; }
-      return layout("Admin sign in", `
-        <div><h1 class="display" style="font-size:clamp(30px,4vw,42px)">Admin sign in</h1>
-        <p class="muted" style="margin:8px 0 0">For marketplace staff only. Accounts are created by the Super Admin. Two-factor authentication is required.</p></div>
-        <form data-form="adminSignin" class="col" style="gap:14px">
-          <label class="field"><span>Work email</span><input class="input" type="email" name="email" autocomplete="username" required></label>
-          ${pwField("password", "Password")}
-          <div class="row between"><span class="small muted bold">${icon("lock", "xs")} 5 failed attempts lock the account for 15 min</span><a class="link small" href="#/admin/forgot">Forgot password?</a></div>
-          <button class="btn block dark">Continue</button>
-        </form>
-        ${AREA === "mobile" ? `<a class="link small" href="#/login" style="text-align:center">Customer or seller? Sign in here</a>` : ""}
-        ${demoBox(["superadmin"])}`, { kind: "roses", admin: true });
-    });
-    App.forms.adminSignin = async ({ email, password }) => {
-      const r = await S.login(email, password, AREA === "mobile" ? "admin" : "admin");
-      if (r.needs2FA) App.go("#/admin/2fa");
-    };
-    App.route("/admin/2fa", null, () => {
-      const u = S.pending2FA();
-      if (!u) { location.replace("#/admin/login"); return ""; }
-      return layout("Two-factor authentication", `
-        <a class="row bold small" href="#/admin/login" style="text-decoration:none">${icon("back", "sm")}Use another account</a>
-        <div><span class="burst" style="background:var(--lime);width:64px;height:64px;border-radius:999px;display:grid;place-items:center;border:2px solid var(--ink)">${icon("shield")}</span>
-        <h1 class="h1" style="margin-top:14px">${u.twoFA ? "Enter your 2FA code" : "Set up two-factor authentication"}</h1>
-        <p class="muted" style="margin:8px 0 0">${u.twoFA ? `Open your authenticator app and enter the 6-digit code for ${esc(u.email)}.` : "This is your first sign-in. Add Flower Shop Admin to your authenticator app, then enter the 6-digit code it shows."}</p></div>
-        <form data-form="admin2fa" class="col" style="gap:14px">
-          <label class="field"><span>6-digit code</span><input class="input otp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="••••••"></label>
-          <button class="btn block dark">Verify and sign in</button>
-        </form>
-        <div class="card flat small" style="border-style:dashed;background:#fff"><b>Demo:</b> the code is <b>${S.DEMO_2FA}</b>.</div>`, { kind: "roses", admin: true });
-    });
-    App.forms.admin2fa = ({ code }) => { const u = S.verify2FA(code); toast(`Welcome, ${u.name.split(" ")[0]}`); App.go("#/admin"); };
-    App.route("/admin/forgot", null, forgotView(true)); App.forms.adminForgot = forgotSubmit(true);
-    App.route("/admin/reset/:token", null, resetView(true)); App.forms.adminReset = resetSubmit(true);
-  }
+  const twoFA = () => {
+    const u = S.pending2FA();
+    if (!u) { location.replace("#/login"); return ""; }
+    return layout("Two-factor authentication", `
+      <span class="icon-tile">${icon("shield", "lg")}</span>
+      <h1 class="h1">${u.twoFA ? "Enter your 2FA code" : "Set up two-factor authentication"}</h1>
+      <p class="muted" style="margin:0;font-size:16px">${u.twoFA ? `Open your authenticator app and enter the 6-digit code for ${esc(u.email)}.` : "This is your first sign-in. Add Florist Admin to your authenticator app, then enter the 6-digit code it shows."}</p>
+      <form data-form="admin2fa" class="col" style="gap:16px">
+        <label class="field"><span>6-digit code</span><input class="input otp" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required placeholder="••••••"></label>
+        <button class="btn block lg">Verify and sign in</button>
+      </form>
+      <div class="card row" style="padding:16px;gap:12px"><span class="icon-tile" style="width:40px;height:40px;border-radius:10px">${icon("qr", "sm")}</span><span class="grow small"><b>First sign-in?</b><br><span class="muted">We show a QR code to connect your authenticator app first.</span></span></div>
+      <div class="card demo-box small" style="padding:14px"><b>Demo:</b> the code is <b>${S.DEMO_2FA}</b>.</div>
+      ${linkLine("Wrong account?", "Use another account", "#/logout")}`, { kind: "lily", quote: "Admin panel", by: "Staff only. Accounts are created by the Super Admin.", backHref: "#/login" });
+  };
+  App.route("/2fa", null, twoFA);
+  App.route("/admin/2fa", null, () => { location.replace("#/2fa"); return ""; });
+  App.forms.admin2fa = ({ code }) => { const u = S.verify2FA(code); sessionStorage.removeItem("florist.browse"); toast(`Welcome, ${u.name.split(" ")[0]}`); App.go("#/admin"); };
 })();

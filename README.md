@@ -1,6 +1,6 @@
-# Flower Market · Client frontend (Customer + Seller)
+# Florist · Web frontend (Customer, Seller, Admin)
 
-Hi-fi UI/UX of the **customer and seller (florist) web app** for the Flower Shop Marketplace, built from the SAD v1.0.
+Hi-fi web front end of the **Florist** multi-vendor flower marketplace (SAD v1.0), following the Figma hi-fi design.
 Plain HTML, CSS and JavaScript. No build step.
 
 ## Run it
@@ -14,47 +14,68 @@ python3 -m http.server 8080   # then open http://localhost:8080
 To publish it, turn on **GitHub Pages** (Settings → Pages → Deploy from a branch → `main` / root).
 
 Data is a built-in mock API stored in your browser (localStorage), so every screen works without the Go backend.
-"Reset demo data" (on the profile page or in the store) restores the starting data.
+"Reset demo data" (on the profile page) restores the starting data.
 
 ## Demo accounts (one account per role)
 
-| Role | Email | Password | Where |
-|---|---|---|---|
-| Customer | anna@example.com | Flowers123 | client site, mobile |
-| Seller (florist) | irina@bloom.example | Flowers123 | client site, mobile |
-| Super Admin | admin@flowershop.example | Admin12345 · 2FA code 123456 | admin panel, mobile |
+| Role | Email | Password |
+|---|---|---|
+| Customer | anna@example.com | Flowers123 |
+| Seller (florist) | irina@bloom.example | Flowers123 |
+| Super Admin | admin@flowershop.example | Admin12345 · 2FA code 123456 |
 
 Each email belongs to exactly one account with one role. Registering a second account with the same email is refused.
 
-## Sign in & registration
+## Design
 
-- **Guests** can browse the catalog, shops and product pages and fill a cart. The guest cart moves into the account on sign-in (SAD 4.2).
-- **Customer sign-up:** name, email, phone, optional address, password (8+ chars, letters and numbers), terms.
-- **Seller sign-up (3 steps):** account → shop (name, address, opening hours) → verification documents.
-  The shop is **live immediately**; documents wait for admin review (SAD 6.1). One shop per seller.
-- **Forgot password:** single-use reset link, valid 30 minutes. The page never reveals whether an email has an account.
-- Admin accounts can't sign in here (they use the admin panel).
+Built from the Figma hi-fi file **Florist Marketplace – Hi-fi** (soft floral style):
+
+| Token | Value |
+|---|---|
+| bg/page · bg/surface | `#FBF7F4` · `#FFFFFF` |
+| bg/blush · bg/green-soft | `#F7E6E3` · `#E6EFEA` |
+| accent/rose · accent/rose-dark | `#D9828B` · `#B05A66` |
+| brand/green · text/primary · text/muted | `#24463A` · `#1E2A24` · `#6E7672` |
+| border/default · border/strong | `#EADFDA` · `#CDBFB8` |
+
+Headlines use **Fraunces**, text and UI use **DM Sans** (Google Fonts). All tokens are CSS variables at the top of
+`css/styles.css`. Bouquet pictures are drawn in SVG (`js/ui.js → art()`); swap them for real product photos when the backend serves images.
+
+## Entry, sign in & registration
+
+- **Entry page** (`#/welcome`): Sign in, Create account, or Browse as guest.
+- **One shared sign-in** for every role. After “Sign in” the app looks up the account's role and opens its space:
+  customer → home, seller → shop dashboard, admin → **2FA code** → admin panel.
+  5 failed attempts lock an admin account for 15 minutes.
+- **Create account** is one form with a **“I want to buy / I want to sell flowers”** switch.
+  Selling adds two more steps: **Shop** (name, address, opening hours) and **Verification** (documents).
+  The shop goes live right away; admins review documents later. One shop per seller.
+- **Admins can't sign up.** The Super Admin creates them in *Admins & permissions*.
+- **Forgot password:** single-use link, valid 30 minutes; the page never reveals whether an email has an account.
+- **Guests** can browse and fill a cart; the cart moves into the account on sign-in.
 
 ## Screens
 
-Customer: home, search & categories, product (sizes, stock, reviews, report), shop, favorites, cart split by shop,
-checkout (delivery with one combined courier, or pickup with a time per shop; card or cash on delivery), orders,
-order tracking with map and timeline, cancel, "a shop can't fulfil" decision, reviews, custom bouquet request,
-private chats with price offers, notifications, profile with addresses.
-
-Seller: dashboard, suborders (start → ready → handed over, or can't fulfil), products (create, edit, sizes, stock, publish),
-custom requests with price offers, chats, shop profile, payouts, appeal when restricted.
+- **Customer:** home, search & filters, product (sizes, stock, reviews, report), shop, favorites, cart split by shop,
+  checkout (delivery with one courier, or pickup with a time per shop; card or cash on delivery), orders,
+  order tracking with map and timeline, cancel, custom bouquet request, private chat with price offers, notifications, profile.
+- **Seller:** dashboard, suborders (accept → preparing → ready, or can't fulfil), products (create, edit, sizes, stock, publish),
+  custom requests with price offers, chats, shop profile, payouts.
+- **Admin:** verifications, shops, reports, appeals, categories, admins & permissions, audit log.
+  Admins never see private chat content.
 
 ## Structure
 
 ```
 index.html              entry (App.config.area = "client")
-css/styles.css          design tokens + components
-js/ui.js, data.js, store.js, api.js, app.js
-js/views/auth.js        sign in, customer & seller registration, password reset
+css/styles.css          design tokens + components (soft floral)
+js/ui.js                icons, bouquet art, badges, toasts, modals
+js/data.js, store.js    mock data + mock API (localStorage)
+js/api.js               REST client for the Go backend (JWT + refresh, idempotency keys)
+js/app.js               router + shells (header, footer, sidebar, tab bar)
+js/views/auth.js        entry, shared sign-in, create account, password reset, 2FA
 js/views/customer.js    customer screens
 js/views/florist.js     seller screens
+js/views/admin.js       admin screens
 js/views/common.js      notifications
 ```
-
-`js/api.js` holds the REST client for the Go backend (JWT + refresh, idempotency keys). Swap store actions for API calls when the backend is ready.

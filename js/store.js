@@ -54,7 +54,7 @@ App.store = (() => {
   const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
   const checkPassword = (pw) => { if (pw.length < 8 || !/[A-Za-z]/.test(pw) || !/\d/.test(pw)) err("Use at least 8 characters with letters and numbers"); };
   // Which roles may sign in to which front end.
-  const AREA_ROLES = { client: ["customer", "florist"], admin: ["admin", "superadmin"], mobile: ["customer", "florist", "admin", "superadmin"] };
+  const AREA_ROLES = { client: ["customer", "florist", "admin", "superadmin"], admin: ["admin", "superadmin"], mobile: ["customer", "florist", "admin", "superadmin"] };
   const LOCK = { max: 5, minutes: 15 }; // SAD 7: admin lockout after five failed attempts
   const DEMO_2FA = "123456";            // stands in for the authenticator app code
   const isAdminRole = (u) => !!u && (u.role === "admin" || u.role === "superadmin");
@@ -84,7 +84,7 @@ App.store = (() => {
       if (isAdminRole(u) || area === "admin") failAttempt(key);
       err("Email or password is incorrect");
     }
-    if (!allowed) err(isAdminRole(u) ? "Admins sign in through the admin panel." : "This account can't sign in here. Use the customer & seller site.");
+    if (!allowed) err("This is the admin panel. Customers and sellers sign in on the Florist website.");
     delete data.security.failed[key];
     if (isAdminRole(u)) { session.pending = { userId: u.id, at: nowIso() }; save(); return { needs2FA: true, setup: !u.twoFA }; }
     finishLogin(u);
