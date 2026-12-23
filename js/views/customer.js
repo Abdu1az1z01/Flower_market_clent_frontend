@@ -5,8 +5,8 @@
 (() => {
   const { esc, icon, art, thumb, money, time, dateTime, ago, badge, toast, modal, closeModal, empty } = App.ui;
   const S = App.store;
-  const C = ["customer"];
-  const G = ["guest", "customer"]; // browsing is open to guests (SAD: Guest role)
+  const C = ["customer", "florist"]; // a seller shops with the same account
+  const G = ["guest", "customer", "florist"]; // browsing is open to guests (SAD: Guest role)
   const page = (title, body, cls = "") => App.shells.customerShell(`<main class="page ${cls}" data-title="${esc(title)} · Florist">${body}</main>`, location.hash.slice(1).split("?")[0] || "/");
   const back = (href, label = "Back") => `<a class="row bold" href="${href}" style="text-decoration:none;margin-bottom:12px;width:max-content">${icon("back", "sm")}${label}</a>`;
 
@@ -109,15 +109,18 @@
     const reviews = S.reviewsFor(p.id);
     const more = S.catalog({ shopId: s.id }).filter((x) => x.id !== p.id).slice(0, 4);
     const fav = S.isFav(p.id);
+    const me = S.me(); const own = !!me && me.role === "florist" && me.shopId === p.shopId;
     return page(p.name, `
       ${back("#/search", "All flowers")}
       <div class="pd">
         <div class="gallery">${art(p.art)}
-          <button class="icon-btn" style="position:absolute;top:16px;right:16px;${fav ? "background:var(--bloom);color:#fff" : ""}" data-act="fav" data-id="${p.id}" aria-pressed="${fav}" aria-label="Save">${icon("heart", "sm")}</button>
+          ${own ? "" : `<button class="icon-btn" style="position:absolute;top:16px;right:16px;${fav ? "background:var(--bloom);color:#fff" : ""}" data-act="fav" data-id="${p.id}" aria-pressed="${fav}" aria-label="Save">${icon("heart", "sm")}</button>`}
           ${p.discount ? `<span class="badge lime" style="position:absolute;top:20px;left:16px;height:30px;font-size:13px">-${p.discount}%</span>` : ""}
         </div>
         <div class="col" style="gap:16px">
-          <a class="chip" href="#/shop/${s.id}" style="align-self:flex-start">${icon("store", "xs")}${esc(s.name)} <span class="muted">· ${icon("star", "xs")}</span>${s.rating} · ${s.dist} km</a>
+          <a class="chip" href="#/shop/${s.id}" style="align-self:flex-start">${icon("store", "xs")}${own ? "Your shop · " : ""}${esc(s.name)} <span class="muted">· ${icon("star", "xs")}</span>${s.rating} · ${s.dist} km</a>
+          ${own ? `<div class="notice violet">${icon("info", "sm")}<span><b>This is your product.</b> Customers see “Add to cart”. You see Edit and stock — you can’t buy or review your own item.</span></div>
+          <div class="row wrap"><span class="badge neutral">${icon("package", "xs")}Stock: ${p.variants.map((x) => `${esc(x.size)} ${x.stock === "out" ? "out" : x.stock === "low" ? "low" : "in"}`).join(" · ")}</span><span class="badge green">${icon("check", "xs")}${p.published === false ? "Hidden" : "Published"}</span></div>` : ""}
           <h1 class="h1">${esc(p.name)}</h1>
           <div class="row">${`<span class="price-lg">${money(v.price)}</span>`}${was ? `<span class="strike">${money(was)}</span>` : ""}${badge(v.stock)}</div>
           <div class="caps">Size</div>
@@ -126,11 +129,16 @@
           </div>
           <p class="muted" style="margin:0">${esc(p.desc)}</p>
           <div class="notice lime">${icon("truck", "sm")}<span>Delivery today until ${s.open[1] - 1}:00 · or pick up at ${esc(s.address)}</span></div>
+          ${own ? `
+          <div class="row sticky-bar card collapse-m" style="padding:10px;border-radius:20px">
+            <a class="btn grow" href="#/florist/products/${p.id}">${icon("edit", "sm")}Edit product</a>
+            <a class="btn outline grow" href="#/florist">${icon("chart", "sm")}Open in Seller Dashboard</a>
+          </div>` : `
           <div class="row sticky-bar card" style="padding:10px;border-radius:999px">
             <div class="stepper"><button data-act="pdQty" data-d="-1" aria-label="Less">${icon("minus", "sm")}</button><b>${st.qty}</b><button data-act="pdQty" data-d="1" aria-label="More">${icon("plus", "sm")}</button></div>
             <button class="btn grow" data-act="addToCart" data-id="${p.id}" ${v.stock === "out" ? "disabled" : ""}>Add to cart · ${money(v.price * st.qty)}</button>
           </div>
-          <button class="link small" style="align-self:flex-start;min-height:44px" data-act="reportProduct" data-id="${p.id}">${icon("flag", "xs")} Report this product</button>
+          <button class="link small" style="align-self:flex-start;min-height:44px" data-act="reportProduct" data-id="${p.id}">${icon("flag", "xs")} Report this product</button>`}
         </div>
       </div>
 
@@ -496,10 +504,28 @@
   // ---------- profile ----------
   App.forms.profile = ({ name, phone }) => { S.updateProfile({ name: name.trim(), phone: phone.trim() }); toast("Profile saved"); };
   App.forms.addAddress = ({ label, line }) => { S.addAddress(label, line); toast("Address added"); };
+  // Profile → Become a Seller (customer) or Seller Dashboard (after the shop is activated).
+  const sellerCard = (u) => {
+    if (u.role === "florist") {
+      const sh = S.myShop(); const open = S.data.suborders ? S.data.suborders.filter((x) => x.shopId === sh.id && x.status === "new").length : 0;
+      return `<div class="card col" style="gap:14px;margin-bottom:20px;border:1.5px solid var(--green)">
+        <div class="row"><span class="thumb" style="width:60px;height:60px">${art(sh.art || "mix")}</span><div class="grow"><div class="h2">${esc(sh.name)}</div><div class="small muted">Your shop</div></div></div>
+        <div class="row wrap"><span class="badge dark">${icon("check", "xs")}${sh.status === "active" ? "Live" : "Restricted"}</span><span class="badge ${sh.verification === "verified" ? "green" : "amber"}">${sh.verification === "verified" ? "Documents verified" : "Docs under review"}</span>${open ? `<span class="badge pink">${open} new suborder${open > 1 ? "s" : ""}</span>` : ""}</div>
+        <a class="btn block" href="#/florist">${icon("chart", "sm")}Seller Dashboard</a>
+        <span class="small muted">Manage suborders, products, custom requests and payouts. You keep shopping with the same account.</span></div>`;
+    }
+    return `<div class="card ink col" style="gap:12px;margin-bottom:20px;border-radius:24px;padding:26px">
+      <span class="burst" style="width:52px;height:52px;border-radius:999px;background:var(--rose);color:#fff">${icon("store")}</span>
+      <div class="h2" style="color:#fff">Sell on Florist</div>
+      <span style="color:#fff">Open a shop with this account: add shop details, then upload documents. Your shop goes live right away; admins check documents later.</span>
+      <a class="btn rose block" href="#/become-seller">${icon("sparkle", "sm")}Become a Seller</a>
+      <span class="small muted">One account, one shop. No second registration.</span></div>`;
+  };
   App.route("/profile", C, () => {
     const u = S.me();
     return page("Profile", `
       <div class="row" style="margin-bottom:20px"><span class="avatar" style="width:64px;height:64px;font-size:20px;background:var(--lime)">${esc(App.ui.initials(u.name))}</span><div><h1 class="h1">${esc(u.name)}</h1><div class="muted">${esc(u.email)}</div></div></div>
+      ${sellerCard(u)}
       <div class="card list">
         <a class="list-row" href="#/orders">${icon("bag", "sm")}<span class="grow bold">Orders</span>${icon("next", "sm")}</a>
         <a class="list-row" href="#/favorites">${icon("heart", "sm")}<span class="grow bold">Favorites</span>${icon("next", "sm")}</a>

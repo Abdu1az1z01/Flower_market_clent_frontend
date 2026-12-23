@@ -21,10 +21,10 @@ Data is a built-in mock API stored in your browser (localStorage), so every scre
 | Role | Email | Password |
 |---|---|---|
 | Customer | anna@example.com | Flowers123 |
-| Seller (florist) | irina@bloom.example | Flowers123 |
+| Seller (customer account with a shop) | irina@bloom.example | Flowers123 |
 | Super Admin | admin@flowershop.example | Admin12345 · 2FA code 123456 |
 
-Each email belongs to exactly one account with one role. Registering a second account with the same email is refused.
+One email = one account. Registering a second account with the same email is refused.
 
 ## Design
 
@@ -44,12 +44,15 @@ Headlines use **Fraunces**, text and UI use **DM Sans** (Google Fonts). All toke
 ## Entry, sign in & registration
 
 - **Entry page** (`#/welcome`): Sign in, Create account, or Browse as guest.
-- **One shared sign-in** for every role. After “Sign in” the app looks up the account's role and opens its space:
-  customer → home, seller → shop dashboard, admin → **2FA code** → admin panel.
-  5 failed attempts lock an admin account for 15 minutes.
-- **Create account** is one form with a **“I want to buy / I want to sell flowers”** switch.
-  Selling adds two more steps: **Shop** (name, address, opening hours) and **Verification** (documents).
-  The shop goes live right away; admins review documents later. One shop per seller.
+- **One shared sign-in** for every role. Customers and sellers land on the **marketplace**;
+  admins enter a **2FA code** and then see the admin panel. 5 failed attempts lock an admin account for 15 minutes.
+- **Create account** is one form with **one account type** (no buyer/seller choice).
+- **Become a Seller** starts from **Profile**: step 1 **Shop** (name, address, opening hours), step 2 **Verification**
+  (documents). The same account gets a shop: no second registration. The shop goes live right away; admins review
+  documents later. One shop per account.
+- After activation **Profile** shows **Seller Dashboard**; the dashboard has **Back to Marketplace**.
+- A seller keeps shopping with the same account. On their **own product** they see “This is your product”,
+  stock and **Edit product** instead of Add to cart; they can't buy from their own shop.
 - **Admins can't sign up.** The Super Admin creates them in *Admins & permissions*.
 - **Forgot password:** single-use link, valid 30 minutes; the page never reveals whether an email has an account.
 - **Guests** can browse and fill a cart; the cart moves into the account on sign-in.
@@ -73,7 +76,7 @@ js/ui.js                icons, bouquet art, badges, toasts, modals
 js/data.js, store.js    mock data + mock API (localStorage)
 js/api.js               REST client for the Go backend (JWT + refresh, idempotency keys)
 js/app.js               router + shells (header, footer, sidebar, tab bar)
-js/views/auth.js        entry, shared sign-in, create account, password reset, 2FA
+js/views/auth.js        entry, shared sign-in, create account, Become a Seller, password reset, 2FA
 js/views/customer.js    customer screens
 js/views/florist.js     seller screens
 js/views/admin.js       admin screens
