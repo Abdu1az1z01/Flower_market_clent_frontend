@@ -531,6 +531,7 @@
         <a class="list-row" href="#/favorites">${icon("heart", "sm")}<span class="grow bold">Favorites</span>${icon("next", "sm")}</a>
         <a class="list-row" href="#/chats">${icon("chat", "sm")}<span class="grow bold">Chats</span>${icon("next", "sm")}</a>
         <a class="list-row" href="#/notifications">${icon("bell", "sm")}<span class="grow bold">Notifications</span>${icon("next", "sm")}</a>
+        <div class="list-row">${icon("globe", "sm")}<span class="grow bold">Language</span>${App.i18n.switcher()}</div>
       </div>
       <h2 class="h2" style="margin:24px 0 12px">Personal details</h2>
       <form class="card col" data-form="profile" style="gap:14px">
